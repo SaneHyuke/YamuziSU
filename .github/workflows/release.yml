@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: manager
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build APK
+        run: gradle :app:assembleDebug
+
+      - name: Rename APK
+        run: |
+          mkdir -p ../dist
+          cp app/build/outputs/apk/debug/*.apk "../dist/YamuziSU-Manager-${GITHUB_REF_NAME}.apk"
+          ls -lh ../dist
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          generate_release_notes: true
+          body: |
+            ## YamuziSU —Manager rebuilt from scratch
+            Maintained by **SANE HYUKE**.
+
+            Independent Manager app (no fork of KernelSU-Next), compatible with KernelSU-family kernels installed on device.
+            - Neon cyan/violet YamuziSU UI
+            - Package: `io.github.sanehyuke.yamuzisu`
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
