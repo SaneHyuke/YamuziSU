@@ -27,22 +27,37 @@
 
 ## Kernel integration (GKI / non-GKI)
 
+Supports **5.10 / 5.15 / 6.1 / 6.6 / 6.12** (arm64). Works for GKI and non-GKI kernels.
+
 ```bash
-# GKI
+# GKI (ex.: android13-5.15)
 cd <kernel-source>
 curl -LSs "https://raw.githubusercontent.com/SaneHyuke/YamuziSU/main/kernel/setup.sh" | bash -s -- --gki
 
-# non-GKI
+# non-GKI (vendor/Samsung tree)
 cd <kernel-source>
 curl -LSs "https://raw.githubusercontent.com/SaneHyuke/YamuziSU/main/kernel/setup.sh" | bash -s -- --nongki
 ```
 
 Add to defconfig:
-```
+```conf
 CONFIG_KPROBES=y
+CONFIG_HAVE_KPROBES=y
+CONFIG_KPROBE_EVENTS=y
 CONFIG_YAMUZISU=y
 CONFIG_YAMUZISU_SUCOMPAT=y
 ```
+
+### Example: SM-A146M (Galaxy A14 5G) — Android 13, kernel 5.15.197 (GKI arm64)
+1. Integrate with `--gki` (or `--nongki` if using Samsung vendor source).
+2. Build boot image with your android13-5.15 toolchain and flash (unlocked bootloader).
+3. Install YamuziSU Manager APK (Releases).
+4. Verify:
+   ```bash
+   adb shell su -c id
+   adb shell cat /proc/yamuzisu
+   dmesg | grep YamuziSU
+   ```
 
 ## Build Manager
 
