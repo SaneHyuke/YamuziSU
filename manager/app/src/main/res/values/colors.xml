@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- YamuziSU brand: deep dark base for adaptive icon background -->
+    <color name="ic_launcher_background">#0B0F19</color>
+    <color name="ic_modules_background">#0B0F19</color>
+    <color name="ic_superuser_background">#0B0F19</color>
+    <color name="ic_settings_background">#0B0F19</color>
+
+    <!-- Brand accents -->
+    <color name="yamuzisu_cyan">#00F0FF</color>
+    <color name="yamuzisu_violet">#A855F7</color>
+    <color name="yamuzisu_surface">#111827</color>
+</resources>

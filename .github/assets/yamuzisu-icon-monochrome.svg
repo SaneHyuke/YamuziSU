@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Camada monochrome (Android 13+ themed icons): silhueta branca única -->
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 76 L396 132 V248 C396 342 336 412 256 440 C176 412 116 342 116 248 V132 Z"
+          stroke-width="16"/>
+    <path d="M184 168 L256 262 L328 168" stroke-width="28"/>
+    <path d="M256 262 V368" stroke-width="28"/>
+  </g>
+  <g transform="translate(310, 290)" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round">
+    <line x1="14" y1="4" x2="8" y2="44"/>
+    <line x1="34" y1="4" x2="28" y2="44"/>
+    <line x1="2" y1="16" x2="42" y2="16"/>
+    <line x1="0" y1="32" x2="40" y2="32"/>
+  </g>
+</svg>
