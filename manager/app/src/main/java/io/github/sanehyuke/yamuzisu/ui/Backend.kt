@@ -1,0 +1,97 @@
+package io.github.sanehyuke.yamuzisu.ui
+
+import java.io.BufferedReader
+import java.io.File
+
+data class SystemStatus(
+    val kernelSupported: Boolean = false,
+    val kernelVersion: String = "—",
+    val managerVersion: String = "—",
+    val selinux: String = "—",
+    val androidVersion: String = android.os.Build.VERSION.RELEASE ?: "—",
+    val device: String = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim(),
+    val safeMode: Boolean = false
+)
+
+data class ModuleInfo(
+    val id: String,
+    val name: String,
+    val version: String,
+    val enabled: Boolean,
+    val description: String
+)
+
+object Backend {
+
+    private fun run(cmd: List<String>): String {
+        return try {
+            val proc = ProcessBuilder(cmd)
+                .redirectErrorStream(true)
+                .start()
+            val out = proc.inputStream.bufferedReader().use(BufferedReader::readText).trim()
+            proc.waitFor()
+            out
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    private fun su(vararg args: String): String {
+        val cmd = mutableListOf("su", "-c")
+        cmd.add(args.joinToString(" "))
+        return run(cmd)
+    }
+
+    fun getStatus(managerVersion: String): SystemStatus {
+        val ksuVersion = su("ksud version").ifBlank { su("ksud -V") }
+        val kernelSupported = ksuVersion.isNotBlank() && !ksuVersion.contains("not found", true)
+        val selinux = run(listOf("getenforce")).ifBlank { "—" }
+        val safeModeProp = run(listOf("getprop", "persist.sys.safemode")).trim()
+        val modulesDisabled = File("/data/adb/modules/.disable_all_modules").exists()
+        val safeMode = safeModeProp == "1" || modulesDisabled
+
+        return SystemStatus(
+            kernelSupported = kernelSupported,
+            kernelVersion = if (kernelSupported) ksuVersion.lineSequence().firstOrNull()?.trim() ?: "Active" else "—",
+            managerVersion = managerVersion,
+            selinux = selinux,
+            safeMode = safeMode
+        )
+    }
+
+    fun listModules(): List<ModuleInfo> {
+        val out = su("ksud module list")
+        if (out.isBlank() || out.contains("not found", true)) return emptyList()
+        // Try to parse simple lines; fallback to directory scan via su
+        val modules = mutableListOf<ModuleInfo>()
+        val lines = out.lines().filter { it.isNotBlank() }
+        for (line in lines) {
+            // expected formats vary; handle "id name version" or plain id
+            val parts = line.trim().split(Regex("\\s+"), limit = 4)
+            if (parts.isNotEmpty()) {
+                val id = parts[0]
+                val enabled = !File("/data/adb/modules/$id/disable").exists()
+                val name = parts.getOrNull(1) ?: id
+                val version = parts.getOrNull(2) ?: ""
+                modules.add(ModuleInfo(id = id, name = name, version = version, enabled = enabled, description = ""))
+            }
+        }
+        if (modules.isEmpty()) {
+            // Fallback: list directories
+            val dirs = su("ls /data/adb/modules 2>/dev/null")
+            dirs.lines().map { it.trim() }.filter { it.isNotBlank() }.forEach { id ->
+                val prop = su("cat /data/adb/modules/$id/module.prop 2>/dev/null")
+                val name = prop.lineSequence().firstOrNull { it.startsWith("name=") }?.substringAfter("=") ?: id
+                val version = prop.lineSequence().firstOrNull { it.startsWith("version=") }?.substringAfter("=") ?: ""
+                val desc = prop.lineSequence().firstOrNull { it.startsWith("description=") }?.substringAfter("=") ?: ""
+                val enabled = su("test -f /data/adb/modules/$id/disable && echo no || echo yes").trim() != "no"
+                modules.add(ModuleInfo(id, name, version, enabled, desc))
+            }
+        }
+        return modules
+    }
+
+    fun reboot(reason: String = "") {
+        if (reason.isBlank()) su("reboot") else su("reboot $reason")
+    }
+}
