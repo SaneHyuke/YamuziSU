@@ -300,7 +300,7 @@ class MainActivity : FragmentActivity() {
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_ksu_next),
+                                    painter = painterResource(R.drawable.ic_yamuzisu),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier

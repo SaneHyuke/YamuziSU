@@ -701,7 +701,7 @@ private fun TopBar(
                 }
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_ksu_next),
+                    painter = painterResource(R.drawable.ic_yamuzisu),
                     contentDescription = null,
                     modifier = Modifier
                         .padding(end = 8.dp)
