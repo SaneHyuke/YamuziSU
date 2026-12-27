@@ -1,0 +1,18 @@
+menu "YamuziSU"
+
+config YAMUZISU
+	tristate "YamuziSU root support"
+	depends on KPROBES
+	default y
+	help
+	  YamuziSU provides kernel-side root management (from scratch).
+	  Supports GKI and non-GKI kernels (5.10+).
+
+config YAMUZISU_SUCOMPAT
+	bool "YamuziSU sucompat (allow su for granted apps)"
+	depends on YAMUZISU
+	default y
+	help
+	  Hook execve to grant root when an allowed UID executes su.
+
+endmenu

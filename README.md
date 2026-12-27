@@ -10,10 +10,13 @@
 
 ## About
 
-**YamuziSU** is an independent Android manager app (built from scratch) with a neon cyan/violet UI.
-It is designed to work with **KernelSU-family** kernels already installed on the device (compatibility via the standard `su` / `ksud` backend).
+**YamuziSU** is an independent Android manager app + kernel module (built from scratch) with a neon cyan/violet UI.
 
-> This repository contains the YamuziSU Manager source (no forked KernelSU-Next codebase).
+- **Manager:** Kotlin + Jetpack Compose (from scratch)
+- **Kernel module:** from-scratch YamuziSU root module (`kernel/`) with sucompat + supercall
+- **Targets:** GKI & non-GKI, Linux **5.10 / 5.15 / 6.1 / 6.6 / 6.12** (+ nearby 5.x/6.x)
+
+> This repository is built from scratch (no forked KernelSU-Next codebase).
 
 ## Features
 
@@ -22,7 +25,26 @@ It is designed to work with **KernelSU-family** kernels already installed on the
 - Module listing (via `ksud`/system module path)
 - Built with Kotlin + Jetpack Compose + Material 3
 
-## Build
+## Kernel integration (GKI / non-GKI)
+
+```bash
+# GKI
+cd <kernel-source>
+curl -LSs "https://raw.githubusercontent.com/SaneHyuke/YamuziSU/main/kernel/setup.sh" | bash -s -- --gki
+
+# non-GKI
+cd <kernel-source>
+curl -LSs "https://raw.githubusercontent.com/SaneHyuke/YamuziSU/main/kernel/setup.sh" | bash -s -- --nongki
+```
+
+Add to defconfig:
+```
+CONFIG_KPROBES=y
+CONFIG_YAMUZISU=y
+CONFIG_YAMUZISU_SUCOMPAT=y
+```
+
+## Build Manager
 
 ```bash
 cd manager

@@ -44,7 +44,22 @@ object Backend {
 
     fun getStatus(managerVersion: String): SystemStatus {
         val ksuVersion = su("ksud version").ifBlank { su("ksud -V") }
-        val kernelSupported = ksuVersion.isNotBlank() && !ksuVersion.contains("not found", true)
+        val hasKsu = ksuVersion.isNotBlank() && !ksuVersion.contains("not found", true)
+
+        // YamuziSU kernel detection (from-scratch module)
+        val ysuProp = run(listOf("getprop", "yamuzisu.version")).ifBlank { "" }
+        val ysuProc = run(listOf("sh", "-c", "cat /proc/yamuzisu 2>/dev/null || true"))
+        val suCheck = su("id").trim()
+        val suWorks = suCheck.contains("uid=0")
+
+        val kernelSupported = hasKsu || ysuProp.isNotBlank() || ysuProc.contains("YamuziSU") || suWorks
+        val kernelVersion = when {
+            hasKsu -> ksuVersion.lineSequence().firstOrNull()?.trim() ?: "KernelSU (active)"
+            ysuProc.isNotBlank() -> ysuProc.lineSequence().firstOrNull()?.trim() ?: "YamuziSU"
+            suWorks -> "Root active (su)"
+            else -> "—"
+        }
+
         val selinux = run(listOf("getenforce")).ifBlank { "—" }
         val safeModeProp = run(listOf("getprop", "persist.sys.safemode")).trim()
         val modulesDisabled = File("/data/adb/modules/.disable_all_modules").exists()
@@ -52,7 +67,7 @@ object Backend {
 
         return SystemStatus(
             kernelSupported = kernelSupported,
-            kernelVersion = if (kernelSupported) ksuVersion.lineSequence().firstOrNull()?.trim() ?: "Active" else "—",
+            kernelVersion = kernelVersion,
             managerVersion = managerVersion,
             selinux = selinux,
             safeMode = safeMode

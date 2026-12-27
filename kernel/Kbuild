@@ -1,0 +1,5 @@
+# YamuziSU - out-of-tree / GKI Kbuild
+obj-m += yamuzisu.o
+yamuzisu-y := main.o core_hook.o allowlist.o sucompat.o
+
+ccflags-y += -Wall -Wno-unused-parameter -I$(src)

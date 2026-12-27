@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# YamuziSU helper setup (manager-only repo).
-# This repo ships the YamuziSU Manager (built from scratch).
-# It does NOT embed a kernel source. Use a KernelSU/KernelSU-Next compatible kernel on your device.
+# YamuziSU setup entrypoint
+# - Manager: built from scratch (this repo)
+# - Kernel: from-scratch YamuziSU kernel module (GKI & non-GKI)
 
-echo "[YamuziSU] Manager-only repository."
-echo "Build the manager:"
-echo "  cd manager && gradle :app:assembleDebug"
+echo "[YamuziSU] https://github.com/SaneHyuke/YamuziSU"
 echo
-echo "Project: https://github.com/SaneHyuke/YamuziSU"
+echo "Kernel integration (GKI / non-GKI, 5.10/5.15/6.1/6.6/6.12+):"
+echo "  curl -LSs \"https://raw.githubusercontent.com/SaneHyuke/YamuziSU/main/kernel/setup.sh\" | bash -s -- --gki"
+echo "  curl -LSs \"https://raw.githubusercontent.com/SaneHyuke/YamuziSU/main/kernel/setup.sh\" | bash -s -- --nongki"
+echo
+echo "Build manager:"
+echo "  cd manager && gradle :app:assembleDebug"
