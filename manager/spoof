@@ -35,6 +35,7 @@ fi
 if [ -f "./app/build.gradle.kts" ]; then
     # shellcheck disable=SC2016
     sed -i '/val managerVersionName:/a val managerVersionNameSpoofed = "${managerVersionName}-spoofed"' ./app/build.gradle.kts
+    # shellcheck disable=SC2016
     sed -i 's/outputFileName = "YamuziSU_Manager_${managerVersionName}_${managerVersionCode}-\$name.apk"/outputFileName = "YamuziSU_Manager_${managerVersionNameSpoofed}_${managerVersionCode}-\$name.apk"/' ./app/build.gradle.kts
 fi
 
