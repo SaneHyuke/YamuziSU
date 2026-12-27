@@ -14,10 +14,10 @@ mkdir -p manager/app/src/main/jniLibs/arm64-v8a/
 
 cp userspace/ksud/target/aarch64-linux-android/release/ksud manager/app/src/main/jniLibs/arm64-v8a/libksud.so
 
-cd manager
+cd manager || exit 1
 
 ./setup.sh
 
-cd ..
+cd .. || exit 1
 
-adb install manager/app/build/outputs/apk/release/KernelSU_Next_v*.apk
+adb install manager/app/build/outputs/apk/release/YamuziSU_Manager_*.apk

@@ -1,14 +1,14 @@
 #!/bin/sh
 
 TMPDIR=/dev/tmp
-rm -rf $TMPDIR
-mkdir -p $TMPDIR 2>/dev/null
+rm -rf "$TMPDIR"
+mkdir -p "$TMPDIR" 2>/dev/null
 
 ARCH="$(getprop ro.product.cpu.abi)"
-OUTFD=/proc/self/fd/$2
+OUTFD="/proc/self/fd/$2"
 
 ui_print() {
-  echo -e "ui_print $1\nui_print" >> $OUTFD
+  printf 'ui_print %s\nui_print\n' "$1" >> "$OUTFD"
 }
 
 if [ ! "$ARCH" = "arm64-v8a" ]; then
@@ -17,7 +17,7 @@ if [ ! "$ARCH" = "arm64-v8a" ]; then
 fi
 
 # Extract ksud
-unzip -o "$3" "lib/$ARCH/libksud.so" -d $TMPDIR >&2
+unzip -o "$3" "lib/$ARCH/libksud.so" -d "$TMPDIR" >&2
 
 KSUD="$TMPDIR/lib/$ARCH/libksud.so"
 
