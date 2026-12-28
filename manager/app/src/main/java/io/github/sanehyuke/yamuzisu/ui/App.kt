@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,14 +20,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
+import android.content.Context
 import io.github.sanehyuke.yamuzisu.BuildConfig
 import io.github.sanehyuke.yamuzisu.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 private enum class Tab(val labelRes: Int, val icon: ImageVector) {
     Home(R.string.home, Icons.Filled.Home),
@@ -235,46 +243,183 @@ private fun SuperuserScreen(status: SystemStatus) {
     }
 }
 
+private fun copyUriToCache(context: Context, uri: Uri): String? {
+    return try {
+        val input = context.contentResolver.openInputStream(uri) ?: return null
+        val outFile = File(context.cacheDir, "module_install.zip")
+        FileOutputStream(outFile).use { out -> input.use { it.copyTo(out) } }
+        outFile.absolutePath
+    } catch (_: Throwable) {
+        null
+    }
+}
+
 @Composable
 private fun ModulesScreen(modules: List<ModuleInfo>, loading: Boolean) {
-    if (loading) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        return
-    }
-    if (modules.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                Icon(Icons.Filled.Extension, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.modules_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var installing by remember { mutableStateOf(false) }
+    var installLog by remember { mutableStateOf<String?>(null) }
+    var showLog by remember { mutableStateOf(false) }
+
+    var showInstallMenu by remember { mutableStateOf(false) }
+    var showUrlDialog by remember { mutableStateOf(false) }
+    var urlText by remember { mutableStateOf("") }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            installing = true
+            val path = withContext(Dispatchers.IO) { copyUriToCache(context, uri) }
+            val result = if (path == null) {
+                "Failed to read selected file."
+            } else {
+                withContext(Dispatchers.IO) { Backend.installModule(path) }
             }
+            installLog = result
+            showLog = true
+            installing = false
         }
-        return
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        items(modules, key = { it.id }) { mod ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(mod.name, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Text(
-                            if (mod.enabled) "ON" else "OFF",
-                            color = if (mod.enabled) NeonCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.SemiBold
-                        )
+
+    if (showInstallMenu) {
+        AlertDialog(
+            onDismissRequest = { showInstallMenu = false },
+            title = { Text("Install module") },
+            text = { Text("Choose install source") },
+            confirmButton = {
+                TextButton(onClick = { showInstallMenu = false; picker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) { Text("From storage") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showInstallMenu = false; showUrlDialog = true }) { Text("From URL") }
+            }
+        )
+    }
+
+    if (showUrlDialog) {
+        AlertDialog(
+            onDismissRequest = { showUrlDialog = false },
+            title = { Text("Download module ZIP") },
+            text = {
+                OutlinedTextField(
+                    value = urlText,
+                    onValueChange = { urlText = it },
+                    label = { Text("URL (.zip)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUrlDialog = false
+                    val url = urlText.trim()
+                    if (url.isNotEmpty()) {
+                        scope.launch {
+                            installing = true
+                            val path = withContext(Dispatchers.IO) {
+                                try {
+                                    val outFile = File(context.cacheDir, "module_dl.zip")
+                                    val conn = java.net.URL(url).openConnection()
+                                    conn.connectTimeout = 15000
+                                    conn.readTimeout = 30000
+                                    conn.getInputStream().use { input -> FileOutputStream(outFile).use { out -> input.copyTo(out) } }
+                                    outFile.absolutePath
+                                } catch (_: Throwable) { null }
+                            }
+                            val result = if (path == null) {
+                                "Download failed."
+                            } else {
+                                withContext(Dispatchers.IO) { Backend.installModule(path) }
+                            }
+                            installLog = result
+                            showLog = true
+                            installing = false
+                        }
                     }
-                    Text(mod.id, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (mod.version.isNotBlank()) Text(mod.version, style = MaterialTheme.typography.bodySmall, color = NeonViolet)
-                    if (mod.description.isNotBlank()) Text(mod.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }) { Text("Download & install") }
+            },
+            dismissButton = { TextButton(onClick = { showUrlDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showLog && installLog != null) {
+        AlertDialog(
+            onDismissRequest = { showLog = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLog = false
+                    scope.launch(Dispatchers.IO) { Backend.reboot("") }
+                }) { Text("Reboot") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLog = false }) { Text("Close") }
+            },
+            title = { Text("Module install") },
+            text = { Text(installLog ?: "", style = MaterialTheme.typography.bodySmall) }
+        )
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        when {
+            loading || installing -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator()
+                        if (installing) {
+                            Spacer(Modifier.height(12.dp))
+                            Text("Installing module...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
+            modules.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+                        Icon(Icons.Filled.Extension, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Text(stringResource(R.string.modules_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Tap + to install a module ZIP.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 88.dp)
+                ) {
+                    items(modules, key = { it.id }) { mod ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(mod.name, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(
+                                        if (mod.enabled) "ON" else "OFF",
+                                        color = if (mod.enabled) NeonCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(mod.id, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (mod.version.isNotBlank()) Text(mod.version, style = MaterialTheme.typography.bodySmall, color = NeonViolet)
+                                if (mod.description.isNotBlank()) Text(mod.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = { showInstallMenu = true },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "Install module")
         }
     }
 }

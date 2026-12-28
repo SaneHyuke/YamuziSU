@@ -109,4 +109,17 @@ object Backend {
     fun reboot(reason: String = "") {
         if (reason.isBlank()) su("reboot") else su("reboot $reason")
     }
+
+    fun installModule(zipPath: String): String {
+        // Prefer ksud (KernelSU family). Fallback to magisk if present.
+        val out = su("ksud module install \"$zipPath\" 2>&1")
+        if (out.isNotBlank() && !out.contains("not found", true) && !out.contains("No such file", true)) {
+            return out
+        }
+        val magisk = su("magisk --install-module \"$zipPath\" 2>&1")
+        if (magisk.isNotBlank() && !magisk.contains("not found", true)) return magisk
+        return out.ifBlank { magisk.ifBlank { "Install failed: no supported module installer (ksud/magisk) found." } }
+    }
+
+    fun runShell(cmd: String): String = su(cmd)
 }
