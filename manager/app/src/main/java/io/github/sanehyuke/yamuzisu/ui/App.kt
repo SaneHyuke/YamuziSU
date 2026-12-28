@@ -46,11 +46,35 @@ private enum class Tab(val labelRes: Int, val icon: ImageVector) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YamuziApp() {
+    val context = LocalContext.current
     var selected by remember { mutableStateOf(Tab.Home) }
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf(SystemStatus(managerVersion = BuildConfig.VERSION_NAME)) }
     var modules by remember { mutableStateOf<List<ModuleInfo>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+
+    var otaInfo by remember { mutableStateOf<OtaInfo?>(null) }
+    var otaFile by remember { mutableStateOf<File?>(null) }
+    var otaDownloading by remember { mutableStateOf(false) }
+    var otaMessage by remember { mutableStateOf<String?>(null) }
+
+    fun checkOta(force: Boolean = false) {
+        scope.launch {
+            if (!force && !shouldCheckOta(context)) return@launch
+            markOtaChecked(context)
+            val info = withContext(Dispatchers.IO) { fetchLatestRelease(BuildConfig.VERSION_NAME) }
+            if (info == null) {
+                if (force) otaMessage = "No updates available."
+                return@launch
+            }
+            otaInfo = info
+            otaDownloading = true
+            val file = withContext(Dispatchers.IO) { downloadApk(context, info.apkUrl, info.apkName) }
+            otaFile = file
+            otaDownloading = false
+            if (file == null) otaMessage = "Update found but download failed."
+        }
+    }
 
     fun refresh() {
         scope.launch {
@@ -63,7 +87,59 @@ fun YamuziApp() {
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        checkOta(force = false) // automatic daily OTA check
+    }
+
+    if (otaInfo != null) {
+        AlertDialog(
+            onDismissRequest = { if (!otaDownloading) otaInfo = null },
+            title = { Text("Atualização disponível: ${otaInfo!!.tag}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Versão atual: ${BuildConfig.VERSION_NAME} → nova: ${otaInfo!!.tag}")
+                    if (otaDownloading) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text("Baixando APK...")
+                        }
+                    } else if (otaFile != null) {
+                        Text("APK baixado e pronto para instalar.", color = NeonCyan)
+                    }
+                    if (otaInfo!!.notes.isNotBlank()) {
+                        Text(
+                            otaInfo!!.notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 8
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (otaFile != null) {
+                    TextButton(onClick = {
+                        installApk(context, otaFile!!)
+                        otaInfo = null
+                    }) { Text("Instalar agora") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { otaInfo = null }) { Text("Agora não") }
+            }
+        )
+    }
+
+    if (otaMessage != null) {
+        AlertDialog(
+            onDismissRequest = { otaMessage = null },
+            title = { Text("OTA") },
+            text = { Text(otaMessage ?: "") },
+            confirmButton = { TextButton(onClick = { otaMessage = null }) { Text("OK") } }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -113,7 +189,7 @@ fun YamuziApp() {
                 Tab.Home -> HomeScreen(status = status, loading = loading)
                 Tab.Superuser -> SuperuserScreen(status = status)
                 Tab.Modules -> ModulesScreen(modules = modules, loading = loading)
-                Tab.Settings -> SettingsScreen(status = status)
+                Tab.Settings -> SettingsScreen(status = status, onCheckUpdate = { checkOta(force = true) })
             }
         }
     }
@@ -425,7 +501,7 @@ private fun ModulesScreen(modules: List<ModuleInfo>, loading: Boolean) {
 }
 
 @Composable
-private fun SettingsScreen(status: SystemStatus) {
+private fun SettingsScreen(status: SystemStatus, onCheckUpdate: () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -452,6 +528,23 @@ private fun SettingsScreen(status: SystemStatus) {
                         style = MaterialTheme.typography.bodySmall,
                         color = NeonViolet
                     )
+                }
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Atualização automática (OTA)", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Verifica novas versões no GitHub uma vez por dia e baixa o APK automaticamente.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(onClick = onCheckUpdate) { Text("Verificar agora") }
                 }
             }
         }
