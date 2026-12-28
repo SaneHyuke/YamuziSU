@@ -15,6 +15,7 @@
 - **Manager:** Kotlin + Jetpack Compose (from scratch)
 - **Kernel module:** from-scratch YamuziSU root module (`kernel/`) with sucompat + supercall
 - **Targets:** GKI & non-GKI, Linux **5.10 / 5.15 / 6.1 / 6.6 / 6.12** (+ nearby 5.x/6.x)
+- **susfs4ksu (opcional):** integração via `--susfs` (aplica patches upstream do susfs4ksu para o kernel detectado)
 
 > This repository is built from scratch (no forked KernelSU-Next codebase).
 
@@ -34,6 +35,9 @@ Supports **5.10 / 5.15 / 6.1 / 6.6 / 6.12** (arm64). Works for GKI and non-GKI k
 cd <kernel-source>
 curl -LSs "https://raw.githubusercontent.com/SaneHyuke/YamuziSU/main/kernel/setup.sh" | bash -s -- --gki
 
+# GKI + susfs (upstream susfs4ksu, auto-mapped by kernel version)
+curl -LSs "https://raw.githubusercontent.com/SaneHyuke/YamuziSU/main/kernel/setup.sh" | bash -s -- --gki --susfs
+
 # non-GKI (vendor/Samsung tree)
 cd <kernel-source>
 curl -LSs "https://raw.githubusercontent.com/SaneHyuke/YamuziSU/main/kernel/setup.sh" | bash -s -- --nongki
@@ -49,7 +53,7 @@ CONFIG_YAMUZISU_SUCOMPAT=y
 ```
 
 ### Example: SM-A146M (Galaxy A14 5G) — Android 13, kernel 5.15.197 (GKI arm64)
-1. Integrate with `--gki` (or `--nongki` if using Samsung vendor source).
+1. Integrate with `--gki --susfs` (or `--nongki --susfs` if using Samsung vendor source).
 2. Build boot image with your android13-5.15 toolchain and flash (unlocked bootloader).
 3. Install YamuziSU Manager APK (Releases).
 4. Verify:
