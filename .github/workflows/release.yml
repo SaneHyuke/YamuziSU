@@ -15,6 +15,7 @@ jobs:
     defaults:
       run:
         working-directory: manager
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,11 +46,12 @@ jobs:
           files: dist/*.apk
           generate_release_notes: true
           body: |
-            ## YamuziSU —Manager rebuilt from scratch
-            Maintained by **SANE HYUKE**.
+            ## YamuziSU v2.3.0 — Nova Interface
+            Mantido por **SANE HYUKE**.
 
-            Independent Manager app (no fork of KernelSU-Next), compatible with KernelSU-family kernels installed on device.
-            - Neon cyan/violet YamuziSU UI
+            - Nova interface Material 3 com tema escuro/claro persistente
+            - Tela inicial com métricas, menu de reinício e terminal root integrado
+            - Busca e filtros na lista de módulos + instalação local/URL com log
             - Package: `io.github.sanehyuke.yamuzisu`
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
