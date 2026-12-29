@@ -42,6 +42,33 @@ object Backend {
         return run(cmd)
     }
 
+    /**
+     * SELinux mode without requiring root.
+     * - Reads /sys/fs/selinux/enforce (world-readable): "1" => Enforcing, "0" => Permissive.
+     * - Falls back to getenforce ONLY if its output is a clean state word (not an error).
+     * - Otherwise "N/A".
+     */
+    private fun selinuxStatus(): String {
+        try {
+            val enforceFile = File("/sys/fs/selinux/enforce")
+            if (enforceFile.canRead()) {
+                val v = enforceFile.readText().trim()
+                when (v) {
+                    "1" -> return "Enforcing"
+                    "0" -> return "Permissive"
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        val out = run(listOf("getenforce")).trim()
+        val first = out.lineSequence().firstOrNull()?.trim() ?: ""
+        return when (first.uppercase()) {
+            "ENFORCING" -> "Enforcing"
+            "PERMISSIVE" -> "Permissive"
+            else -> "N/A"
+        }
+    }
+
     fun getStatus(managerVersion: String): SystemStatus {
         val ksuVersion = su("ksud version").ifBlank { su("ksud -V") }
         val hasKsu = ksuVersion.isNotBlank() && !ksuVersion.contains("not found", true)
@@ -60,7 +87,7 @@ object Backend {
             else -> "—"
         }
 
-        val selinux = run(listOf("getenforce")).ifBlank { "—" }
+        val selinux = selinuxStatus()
         val safeModeProp = run(listOf("getprop", "persist.sys.safemode")).trim()
         val modulesDisabled = File("/data/adb/modules/.disable_all_modules").exists()
         val safeMode = safeModeProp == "1" || modulesDisabled
