@@ -58,10 +58,12 @@ jobs:
         run: gradle :app:assembleRelease
       - name: Verify signature and collect APK
         run: |
+          set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$signer"
-          actual=$("$signer" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')
+          "$signer" verify --verbose --print-certs "$apk" 2>&1 | tee "$RUNNER_TEMP/ota-signature.txt"
+          actual=$(awk '/certificate SHA-256 digest:/ {print tolower($NF); exit}' "$RUNNER_TEMP/ota-signature.txt")
           expected=$(cat ota-signing-cert.sha256)
           echo "Expected certificate SHA-256: $expected"
           echo "APK certificate SHA-256: $actual"
