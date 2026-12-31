@@ -13,3 +13,5 @@ manager/app/build
 manager/app/release
 *.jks
 *.keystore
+.stubs/
+kernel/.stubs/

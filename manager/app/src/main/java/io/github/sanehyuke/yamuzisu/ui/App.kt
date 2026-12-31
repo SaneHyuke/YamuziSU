@@ -1,14 +1,9 @@
 package io.github.sanehyuke.yamuzisu.ui
 
-import android.content.Context
-import android.net.Uri
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,23 +17,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
@@ -48,9 +35,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,7 +46,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -93,20 +76,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
-import java.net.URL
 
 private enum class Tab(val labelRes: Int, val icon: ImageVector) {
     Home(R.string.home, Icons.Filled.Home),
     Superuser(R.string.superuser, Icons.Filled.Security),
     Modules(R.string.modules, Icons.Filled.Extension),
     Settings(R.string.settings, Icons.Filled.Settings)
-}
-
-private enum class ModuleFilter(val label: String) {
-    All("Todos"),
-    Enabled("Ativos"),
-    Disabled("Inativos")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -298,7 +273,7 @@ fun YamuziApp(
                     onOpenTerminal = { showTerminalDialog = true },
                     onNavigateModules = { selected = Tab.Modules }
                 )
-                Tab.Superuser -> SuperuserScreen(status = status)
+                Tab.Superuser -> SuperuserScreen(status = status, onRefresh = { refresh() })
                 Tab.Modules -> ModulesScreen(
                     modules = modules,
                     loading = loading,
@@ -311,7 +286,8 @@ fun YamuziApp(
                     onToggleTheme = onToggleTheme,
                     onCheckUpdate = { checkOta(force = true) },
                     onOpenReboot = { showRebootDialog = true },
-                    onOpenTerminal = { showTerminalDialog = true }
+                    onOpenTerminal = { showTerminalDialog = true },
+                    onRefresh = { refresh() }
                 )
             }
         }
@@ -374,6 +350,26 @@ private fun HomeScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (status.driverVersion >= 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            StatusChip(label = "Driver", value = "v${status.driverVersion}",
+                                     active = true, accent = MaterialTheme.colorScheme.primary)
+                            StatusChip(label = "Mode", value = status.mode,
+                                     active = status.mode != "unknown",
+                                     accent = MaterialTheme.colorScheme.primary)
+                            StatusChip(label = "SELinux", value = status.selinux,
+                                     active = status.selinuxState != 2,
+                                     accent = MaterialTheme.colorScheme.secondary)
+                            StatusChip(label = "UIDs", value = status.allowedUids.toString(),
+                                     active = status.allowedUids > 0,
+                                     accent = MaterialTheme.colorScheme.tertiary)
+                        }
+                    }
                     if (!status.kernelSupported && !loading) {
                         Text(
                             text = stringResource(R.string.no_root),
@@ -519,478 +515,50 @@ private fun SpecRow(label: String, value: String) {
     }
 }
 
+/**
+ * Small labelled status chip used in the Home dashboard.
+ */
 @Composable
-private fun SuperuserScreen(status: SystemStatus) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        Icons.Filled.Security,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(40.dp)
-                    )
-                    Text(
-                        text = "Gerenciamento de Superusuário",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = if (status.kernelSupported) {
-                            "Kernel ativo. Os aplicativos autorizados via allowlist do kernel serão exibidos aqui."
-                        } else {
-                            stringResource(R.string.superuser_empty)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun copyUriToCache(context: Context, uri: Uri): String? {
-    return try {
-        val input = context.contentResolver.openInputStream(uri) ?: return null
-        val outFile = File(context.cacheDir, "module_install.zip")
-        FileOutputStream(outFile).use { out -> input.use { it.copyTo(out) } }
-        outFile.absolutePath
-    } catch (_: Throwable) {
-        null
-    }
-}
-
-@Composable
-private fun ModulesScreen(
-    modules: List<ModuleInfo>,
-    loading: Boolean,
-    onRefresh: () -> Unit,
-    onOpenReboot: () -> Unit
+private fun StatusChip(
+    label: String,
+    value: String,
+    active: Boolean,
+    accent: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(ModuleFilter.All) }
-    var installing by remember { mutableStateOf(false) }
-    var installLog by remember { mutableStateOf<String?>(null) }
-    var showLog by remember { mutableStateOf(false) }
-    var showInstallMenu by remember { mutableStateOf(false) }
-    var showUrlDialog by remember { mutableStateOf(false) }
-    var urlText by remember { mutableStateOf("") }
-
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            installing = true
-            val path = withContext(Dispatchers.IO) { copyUriToCache(context, uri) }
-            val result = if (path == null) {
-                "Falha ao ler o arquivo selecionado."
-            } else {
-                withContext(Dispatchers.IO) { Backend.installModule(path) }
-            }
-            installLog = result
-            showLog = true
-            installing = false
-            onRefresh()
-        }
+    val chipBg = if (active) {
+        accent.copy(alpha = 0.15f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
     }
-
-    val filtered = remember(modules, query, filter) {
-        val q = query.trim().lowercase()
-        modules.filter { mod ->
-            val matchTab = when (filter) {
-                ModuleFilter.All -> true
-                ModuleFilter.Enabled -> mod.enabled
-                ModuleFilter.Disabled -> !mod.enabled
-            }
-            val matchQuery = q.isEmpty() ||
-                mod.name.lowercase().contains(q) ||
-                mod.id.lowercase().contains(q) ||
-                mod.description.lowercase().contains(q)
-            matchTab && matchQuery
-        }
-    }
-
-    if (showInstallMenu) {
-        AlertDialog(
-            onDismissRequest = { showInstallMenu = false },
-            title = { Text("Instalar módulo") },
-            text = { Text("Escolha a origem do pacote .zip compatível com ksud.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showInstallMenu = false
-                    picker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-                }) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Arquivo local")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showInstallMenu = false
-                    showUrlDialog = true
-                }) {
-                    Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Por URL")
-                }
-            }
-        )
-    }
-
-    if (showUrlDialog) {
-        AlertDialog(
-            onDismissRequest = { showUrlDialog = false },
-            title = { Text("Baixar módulo ZIP") },
-            text = {
-                OutlinedTextField(
-                    value = urlText,
-                    onValueChange = { urlText = it },
-                    label = { Text("URL (.zip)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showUrlDialog = false
-                    val url = urlText.trim()
-                    if (url.isNotEmpty()) {
-                        scope.launch {
-                            installing = true
-                            val path = withContext(Dispatchers.IO) {
-                                try {
-                                    val outFile = File(context.cacheDir, "module_dl.zip")
-                                    val conn = URL(url).openConnection()
-                                    conn.connectTimeout = 15000
-                                    conn.readTimeout = 30000
-                                    conn.getInputStream().use { input ->
-                                        FileOutputStream(outFile).use { out -> input.copyTo(out) }
-                                    }
-                                    outFile.absolutePath
-                                } catch (_: Throwable) {
-                                    null
-                                }
-                            }
-                            installLog = if (path == null) {
-                                "Falha no download."
-                            } else {
-                                withContext(Dispatchers.IO) { Backend.installModule(path) }
-                            }
-                            showLog = true
-                            installing = false
-                            onRefresh()
-                        }
-                    }
-                }) {
-                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Baixar e instalar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUrlDialog = false }) { Text("Cancelar") }
-            }
-        )
-    }
-
-    if (showLog && installLog != null) {
-        AlertDialog(
-            onDismissRequest = { showLog = false },
-            title = { Text("Log de instalação") },
-            text = {
-                Text(
-                    installLog ?: "",
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showLog = false
-                    onOpenReboot()
-                }) { Text(stringResource(R.string.reboot)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLog = false }) { Text("Fechar") }
-            }
-        )
-    }
-
-    Box(Modifier.fillMaxSize()) {
+    val chipBorder = if (active) accent else MaterialTheme.colorScheme.outline
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = chipBg,
+        border = BorderStroke(1.dp, chipBorder)
+    ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Spacer(Modifier.height(4.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Buscar módulo ou ID...") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Limpar")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 10.sp
             )
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ModuleFilter.entries.forEach { tab ->
-                    FilterChip(
-                        selected = filter == tab,
-                        onClick = { filter = tab },
-                        label = { Text(tab.label, maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.primary
-                        )
-                    )
-                }
-            }
-
-            when {
-                loading || installing -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
-                filtered.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            stringResource(R.string.modules_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                else -> {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 92.dp)
-                    ) {
-                        items(filtered, key = { it.id }) { mod ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            mod.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            if (mod.enabled) "Ativo" else "Inativo",
-                                            fontFamily = FontFamily.Monospace,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (mod.enabled) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            }
-                                        )
-                                    }
-                                    Text(
-                                        listOf(mod.id, mod.version).filter { it.isNotBlank() }.joinToString(" · "),
-                                        fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (mod.description.isNotBlank()) {
-                                        Text(
-                                            mod.description,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        FloatingActionButton(
-            onClick = { showInstallMenu = true },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = "Instalar módulo")
+            Text(
+                value,
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
-@Composable
-private fun SettingsScreen(
-    status: SystemStatus,
-    darkTheme: Boolean,
-    onToggleTheme: (Boolean) -> Unit,
-    onCheckUpdate: () -> Unit,
-    onOpenReboot: () -> Unit,
-    onOpenTerminal: () -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Tema escuro", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Alterne entre o tema escuro e o tema claro.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = darkTheme, onCheckedChange = onToggleTheme)
-                }
-            }
-        }
-
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Atualização automática (OTA)", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Verifica novas versões em SaneHyuke/YamuziSU uma vez por dia e prepara o APK.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = onCheckUpdate,
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text("Verificar agora") }
-                }
-            }
-        }
-
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Ferramentas rápidas", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = onOpenTerminal,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                        ) { Text("Terminal root", maxLines = 1) }
-                        OutlinedButton(
-                            onClick = onOpenReboot,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                        ) { Text("Reiniciar", maxLines = 1) }
-                    }
-                }
-            }
-        }
-
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.about), style = MaterialTheme.typography.titleMedium)
-                    }
-                    Text(
-                        text = stringResource(R.string.about_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "v${status.managerVersion} · Mantido por SANE HYUKE · GPL-3.0",
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun RebootDialog(

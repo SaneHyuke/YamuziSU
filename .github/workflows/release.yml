@@ -30,14 +30,36 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
+          cache: true
 
-      - name: Build APK
-        run: gradle :app:assembleDebug
+      # Generate a CI keystore on first run
+      - name: Ensure CI keystore exists
+        if: hashFiles('manager/ci-keystore.jks') == ''
+        run: |
+          keytool -genkeypair \
+            -v \
+            -alias "ci" \
+            -keystore "ci-keystore.jks" \
+            -storepass "android" \
+            -keypass "android" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=YamuziSU CI, O=SaneHyuke, L=BR, ST=BR, C=BR"
+        working-directory: manager
+
+      - name: Build release APK
+        run: |
+          gradle :app:assembleRelease \
+            -PsigningConfigs.release.storeFile="ci-keystore.jks" \
+            -PsigningConfigs.release.storePassword="android" \
+            -PsigningConfigs.release.keyAlias="ci" \
+            -PsigningConfigs.release.keyPassword="android"
 
       - name: Rename APK
         run: |
           mkdir -p ../dist
-          cp app/build/outputs/apk/debug/*.apk "../dist/YamuziSU-Manager-${GITHUB_REF_NAME}.apk"
+          cp app/build/outputs/apk/release/*.apk "../dist/YamuziSU-Manager-${GITHUB_REF_NAME}.apk"
           ls -lh ../dist
 
       - name: Publish release
@@ -46,12 +68,23 @@ jobs:
           files: dist/*.apk
           generate_release_notes: true
           body: |
-            ## YamuziSU v2.3.0 — Nova Interface
-            Mantido por **SANE HYUKE**.
+            ## YamuziSU — Independent Next-Gen kernel-based root solution
+            Maintained by **SANE HYUKE** · GPL-3.0
 
-            - Nova interface Material 3 com tema escuro/claro persistente
-            - Tela inicial com métricas, menu de reinício e terminal root integrado
-            - Busca e filtros na lista de módulos + instalação local/URL com log
-            - Package: `io.github.sanehyuke.yamuzisu`
+            ### Changelog (this release)
+            - JNI native bridge for direct kernel supercall
+            - Kernel allowlist sync (grant/deny/clear UIDs)
+            - Superuser screen with functional app switch
+            - Module manager for /data/adb/yamuzisu/modules
+            - Settings: diagnostics export, log viewer, root defaults
+            - CI: signed release builds attached to GitHub Releases
+
+            ### Install
+            1. Flash a YamuziSU-integrated kernel (`kernel/setup.sh --gki [--susfs]`)
+            2. Install this APK
+            3. Grant root in the Superuser tab (synced directly with the kernel)
+
+            Verify: `adb shell cat /proc/yamuzisu` · `adb shell dmesg | grep YamuziSU`
+
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

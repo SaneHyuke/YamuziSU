@@ -9,14 +9,18 @@
 #include <linux/uaccess.h>
 #include <linux/fs.h>
 #include <linux/version.h>
+#include <linux/capability.h>
+#include <linux/printk.h>
 
 #include "allowlist.h"
 #include "sucompat.h"
+#include "core_hook.h"
+#include "core_hook.h"
 
 /*
  * Minimal sucompat: when an allowed app execs a file named "su"
  * (common paths), we escalate its credentials to root.
- * This is a simple, from-scratch implementation for compatibility.
+ * This is a from-scratch implementation for compatibility.
  */
 
 static void ysu_grant_root_cred(void)
@@ -34,15 +38,17 @@ static void ysu_grant_root_cred(void)
     newcred->fsuid.val = 0;
     newcred->fsgid.val = 0;
 
-    cap_raise(newcred->cap_effective, CAP_SYS_ADMIN);
-    cap_raise(newcred->cap_inheritable, CAP_SYS_ADMIN);
-    cap_raise(newcred->cap_permitted, CAP_SYS_ADMIN);
-    cap_raise(newcred->cap_effective, CAP_SETUID);
-    cap_raise(newcred->cap_permitted, CAP_SETUID);
-    cap_raise(newcred->cap_effective, CAP_SETGID);
-    cap_raise(newcred->cap_permitted, CAP_SETGID);
-    cap_raise(newcred->cap_effective, CAP_DAC_OVERRIDE);
-    cap_raise(newcred->cap_permitted, CAP_DAC_OVERRIDE);
+    cap_raise(&newcred->cap_effective,    CAP_SYS_ADMIN);
+    cap_raise(&newcred->cap_inheritable,  CAP_SYS_ADMIN);
+    cap_raise(&newcred->cap_permitted,    CAP_SYS_ADMIN);
+    cap_raise(&newcred->cap_effective,    CAP_SETUID);
+    cap_raise(&newcred->cap_inheritable,  CAP_SETUID);
+    cap_raise(&newcred->cap_permitted,    CAP_SETUID);
+    cap_raise(&newcred->cap_effective,    CAP_SETGID);
+    cap_raise(&newcred->cap_inheritable,  CAP_SETGID);
+    cap_raise(&newcred->cap_permitted,    CAP_SETGID);
+    cap_raise(&newcred->cap_effective,    CAP_DAC_OVERRIDE);
+    cap_raise(&newcred->cap_permitted,    CAP_DAC_OVERRIDE);
 
     commit_creds(newcred);
 }
@@ -59,6 +65,12 @@ static bool is_su_path(const char *name)
            strcmp(name, "su") == 0;
 }
 
+/*
+ * security_bprm_check kprobe pre_handler
+ *
+ * The first argument of security_bprm_check is a struct linux_binprm *,
+ * which is stable across 5.10–6.18.
+ */
 static int handler_pre_bprm(struct kprobe *p, struct pt_regs *regs)
 {
     struct linux_binprm *bprm;

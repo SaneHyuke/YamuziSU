@@ -2,6 +2,7 @@
 #include <linux/spinlock.h>
 #include <linux/uidgid.h>
 #include <linux/string.h>
+#include <linux/err.h>
 #include "allowlist.h"
 
 #define YSU_MAX_ALLOW 256
@@ -26,6 +27,7 @@ void yamuzisu_allowlist_exit(void)
     spin_lock(&allow_lock);
     allow_count = 0;
     manager_uid = (uid_t)-1;
+    memset(allow_uids, 0, sizeof(allow_uids));
     spin_unlock(&allow_lock);
 }
 
@@ -34,6 +36,7 @@ bool yamuzisu_is_allowed(uid_t uid)
     bool ok = false;
     int i;
 
+    /* root is always allowed */
     if (uid == 0)
         return true;
 
@@ -60,8 +63,10 @@ int yamuzisu_allow_uid(uid_t uid)
 
     spin_lock(&allow_lock);
     for (i = 0; i < allow_count; i++) {
-        if (allow_uids[i] == uid)
+        if (allow_uids[i] == uid) {
+            ret = -EEXIST;
             goto out;
+        }
     }
     if (allow_count >= YSU_MAX_ALLOW) {
         ret = -ENOMEM;
@@ -90,9 +95,23 @@ int yamuzisu_deny_uid(uid_t uid)
     return 0;
 }
 
+int yamuzisu_clear_allowlist(void)
+{
+    int removed;
+
+    spin_lock(&allow_lock);
+    removed = allow_count;
+    allow_count = 0;
+    spin_unlock(&allow_lock);
+    return removed;
+}
+
 int yamuzisu_get_allowlist(uid_t *buf, int max)
 {
     int n;
+
+    if (max < 0)
+        max = 0;
 
     spin_lock(&allow_lock);
     n = allow_count < max ? allow_count : max;
@@ -116,4 +135,13 @@ uid_t yamuzisu_get_manager_uid(void)
     uid = manager_uid;
     spin_unlock(&allow_lock);
     return uid;
+}
+
+int yamuzisu_allowlist_count(void)
+{
+    int n;
+    spin_lock(&allow_lock);
+    n = allow_count;
+    spin_unlock(&allow_lock);
+    return n;
 }

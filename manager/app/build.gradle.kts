@@ -43,6 +43,12 @@ android {
         buildConfig = true
     }
 
+    // YamuziSU native bridge (JNI supercall via prctl)
+    externalNativeBuild {
+        cmake {
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

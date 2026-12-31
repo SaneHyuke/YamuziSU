@@ -17,4 +17,14 @@
 #define YSU_ARCH "unknown"
 #endif
 
+/*
+ * GKI mode is set via CONFIG_YAMUZISU_GKI when built as in-tree module
+ * into a GKI kernel. When not set, assume non-GKI.
+ */
+#if defined(CONFIG_YAMUZISU_GKI)
+#define YSU_MODE_GKI 1
+#else
+#define YSU_MODE_GKI 0
 #endif
+
+#endif /* _YAMUZISU_ARCH_H */
