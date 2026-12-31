@@ -12,12 +12,26 @@ android {
         applicationId = "io.github.sanehyuke.yamuzisu"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "2.3.1"
+        versionCode = 7
+        versionName = "2.3.2"
+    }
+
+    val signingFile = providers.environmentVariable("YAMUZISU_KEYSTORE_FILE").orNull
+    if (signingFile != null) {
+        signingConfigs {
+            create("otaRelease") {
+                storeFile = file(signingFile)
+                storeType = "PKCS12"
+                storePassword = providers.environmentVariable("YAMUZISU_STORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("YAMUZISU_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("YAMUZISU_KEY_PASSWORD").get()
+            }
+        }
     }
 
     buildTypes {
         release {
+            if (signingFile != null) signingConfig = signingConfigs.getByName("otaRelease")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -68,5 +82,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.8.4")
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

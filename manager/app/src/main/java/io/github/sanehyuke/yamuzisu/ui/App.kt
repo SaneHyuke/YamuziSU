@@ -1,6 +1,8 @@
 package io.github.sanehyuke.yamuzisu.ui
 
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -103,13 +105,41 @@ fun YamuziApp(
     var otaFile by remember { mutableStateOf<File?>(null) }
     var otaDownloading by remember { mutableStateOf(false) }
     var otaMessage by remember { mutableStateOf<String?>(null) }
+    var otaChecking by remember { mutableStateOf(false) }
+
+    fun launchValidatedInstall() {
+        val file = otaFile ?: return
+        val info = otaInfo ?: return
+        val error = validateOta(context, file, info.tag)
+        if (error != null) {
+            otaMessage = error
+            return
+        }
+        try {
+            installApk(context, file)
+            otaInfo = null
+        } catch (_: Exception) {
+            otaMessage = "Não foi possível abrir o instalador do Android."
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (canInstallOta(context)) launchValidatedInstall()
+        else otaMessage = "Autorize a instalação de apps desconhecidos para continuar."
+    }
 
     fun checkOta(force: Boolean = false) {
         scope.launch {
+            if (otaChecking) return@launch
             if (!force && !shouldCheckOta(context)) return@launch
+            otaChecking = true
+            otaFile = null
             markOtaChecked(context)
             val info = withContext(Dispatchers.IO) { fetchLatestRelease(BuildConfig.VERSION_NAME) }
             if (info == null) {
+                otaChecking = false
                 if (force) otaMessage = "Nenhuma atualização disponível."
                 return@launch
             }
@@ -118,6 +148,7 @@ fun YamuziApp(
             val file = withContext(Dispatchers.IO) { downloadApk(context, info.apkUrl, info.apkName) }
             otaFile = file
             otaDownloading = false
+            otaChecking = false
             if (file == null) otaMessage = "Atualização encontrada, mas o download falhou."
         }
     }
@@ -189,13 +220,17 @@ fun YamuziApp(
             confirmButton = {
                 if (otaFile != null) {
                     TextButton(onClick = {
-                        installApk(context, otaFile!!)
-                        otaInfo = null
+                        if (canInstallOta(context)) launchValidatedInstall()
+                        else try {
+                            permissionLauncher.launch(otaPermissionIntent(context))
+                        } catch (_: Exception) {
+                            otaMessage = "Não foi possível abrir a permissão de instalação."
+                        }
                     }) { Text("Instalar agora") }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { otaInfo = null }) { Text("Agora não") }
+                TextButton(onClick = { otaInfo = null }, enabled = !otaDownloading) { Text("Agora não") }
             }
         )
     }

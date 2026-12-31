@@ -2,22 +2,13 @@ name: Build Manager
 
 on:
   push:
-    branches: [ "main" ]
-    tags:
-      - "v*"
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
-  contents: write
-
-env:
-  # CI keystore credentials (generated at CI bootstrap if not present)
-  CI_KEYSTORE: ci-keystore.jks
-  CI_KEYSTORE_PASS: android
-  CI_KEY_ALIAS: ci
-  CI_KEY_ALIAS_PASS: android
+  contents: read
 
 jobs:
   build:
@@ -25,76 +16,18 @@ jobs:
     defaults:
       run:
         working-directory: manager
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-          cache: true
-
-      # Generate a CI keystore on first run if it does not exist in the repo
-      - name: Ensure CI keystore exists
-        if: hashFiles('manager/ci-keystore.jks') == ''
-        run: |
-          keytool -genkeypair \
-            -v \
-            -alias "${CI_KEY_ALIAS}" \
-            -keystore "${CI_KEYSTORE}" \
-            -storepass "${CI_KEYSTORE_PASS}" \
-            -keypass "${CI_KEY_ALIAS_PASS}" \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=YamuziSU CI, O=SaneHyuke, L=BR, ST=BR, C=BR"
-          echo "CI keystore generated at ${CI_KEYSTORE}"
-        working-directory: manager
-
       - name: Build debug APK
-        run: gradle :app:assembleDebug
-
-      - name: Build release APK (signed with CI keystore)
-        if: ${{ github.ref_type == 'tag' || github.ref_type == 'push' }}
-        run: |
-          gradle :app:assembleRelease \
-            -PsigningConfigs.release.storeFile="${CI_KEYSTORE}" \
-            -PsigningConfigs.release.storePassword="${CI_KEYSTORE_PASS}" \
-            -PsigningConfigs.release.keyAlias="${CI_KEY_ALIAS}" \
-            -PsigningConfigs.release.keyPassword="${CI_KEY_ALIAS_PASS}"
-
-      - name: Collect APKs
-        run: |
-          mkdir -p ../dist
-          cp app/build/outputs/apk/debug/*.apk ../dist/ 2>/dev/null || true
-          cp app/build/outputs/apk/release/*.apk ../dist/ 2>/dev/null || true
-          ls -lh ../dist/
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        run: gradle :app:testDebugUnitTest :app:assembleDebug
+      - uses: actions/upload-artifact@v4
         with:
-          name: YamuziSU-Manager
-          path: |
-            dist/*.apk
-
-      - name: Attach to GitHub Release (tag pushes only)
-        if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.apk
-          generate_release_notes: true
-          body: |
-            ## YamuziSU Manager
-            Independent Next-Gen kernel-based root solution.
-            Built by GitHub Actions · GPL-3.0
-            Maintained by **SANE HYUKE**.
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: YamuziSU-Manager-debug
+          path: manager/app/build/outputs/apk/debug/*.apk

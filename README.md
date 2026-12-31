@@ -87,8 +87,46 @@ cd manager
 gradle :app:assembleDebug
 ```
 
-Release builds (signed with a CI keystore) are produced by the GitHub Actions workflow
-on any tag push (`v*`) and attached to GitHub Releases.
+### OTA releases
+
+The release workflow publishes one signed manager APK for a matching version tag.
+Android requires the same application ID and a compatible signing certificate for
+updates. Increment `versionCode` for each release and keep the signing key across
+builds.
+
+Configure these GitHub Actions secrets before publishing.
+
+- `YAMUZISU_KEYSTORE_BASE64` contains the base64-encoded signing keystore.
+- `YAMUZISU_STORE_PASSWORD`, `YAMUZISU_KEY_ALIAS` and
+  `YAMUZISU_KEY_PASSWORD` identify and unlock the signing key.
+
+The workflow verifies the certificate against `manager/ota-signing-cert.sha256`
+before publishing. This file contains the public fingerprint of the permanent key.
+The local key and credentials are stored in
+`~/.local/share/yamuzisu/signing/`. Back up both securely, with the password
+stored separately. Never commit or share the private key.
+
+To build and verify a local release with that key, run
+
+```bash
+GRADLE=gradle python3 scripts/build-release.py
+```
+
+The signed APK is copied to `dist/`. Use the same key for all future releases.
+The GitHub Actions secrets must contain this same keystore and its credentials
+for CI releases to succeed.
+
+The public v2.3.1 APK inspected for this fix has an Android Debug certificate.
+An existing installation signed with that certificate can only update with an
+APK signed by its original private key (or a valid signing lineage). The public
+APK cannot recover that key. If it is unavailable, a one-time uninstall and
+reinstall is required and may erase app data. Use a securely managed release key
+for subsequent updates.
+
+Commit the version changes before creating the matching tag. A tag already
+pointing to an older commit still runs that commit's workflow and builds its
+version. For an existing published tag, coordinate any replacement of the tag
+and release assets explicitly. The workflow does not rewrite tags automatically.
 
 ## Maintainer
 

@@ -15,3 +15,7 @@ manager/app/release
 *.keystore
 .stubs/
 kernel/.stubs/
+
+/dist/
+manager/.kotlin/
+__pycache__/

@@ -2,13 +2,15 @@ package io.github.sanehyuke.yamuzisu.ui
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URL
-import java.util.concurrent.TimeUnit
 
 private const val REPO = "SaneHyuke/YamuziSU"
 private const val PREFS = "yamuzisu_ota"
@@ -22,26 +24,6 @@ data class OtaInfo(
     val apkUrl: String,
     val apkName: String
 )
-
-private fun parseVersion(s: String): IntArray {
-    val clean = s.trim().removePrefix("v")
-    val parts = clean.split(".").mapNotNull { it.toIntOrNull() }
-    return intArrayOf(
-        parts.getOrNull(0) ?: 0,
-        parts.getOrNull(1) ?: 0,
-        parts.getOrNull(2) ?: 0
-    )
-}
-
-fun isNewerVersion(current: String, latest: String): Boolean {
-    val a = parseVersion(current)
-    val b = parseVersion(latest)
-    for (i in 0..2) {
-        if (b[i] > a[i]) return true
-        if (b[i] < a[i]) return false
-    }
-    return false
-}
 
 fun shouldCheckOta(context: Context, now: Long = System.currentTimeMillis()): Boolean {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -68,34 +50,14 @@ fun fetchLatestRelease(currentVersion: String): OtaInfo? {
         // If your tags are "v2.3.2" and version is "2.3.2", the parser handles this.
         if (!isNewerVersion(currentVersion, tag)) return null
 
-        val assets = json.optJSONArray("assets")
-        var apkUrl = ""
-        var apkName = ""
-        if (assets != null) {
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                val name = a.optString("name", "")
-                // Ensure we pick the release APK (e.g., app-release.apk or YamuziSU-Manager-v2.3.2.apk)
-                if (name.endsWith(".apk", true) && name.contains("release", true)) {
-                    apkName = name
-                    apkUrl = a.optString("browser_download_url", "")
-                    break
-                }
-            }
-        }
-        // If no release asset found, fallback to any apk
-        if (apkUrl.isBlank() && assets != null) {
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                val name = a.optString("name", "")
-                if (name.endsWith(".apk", true)) {
-                    apkName = name
-                    apkUrl = a.optString("browser_download_url", "")
-                    break
-                }
-            }
-        }
-        if (apkUrl.isBlank()) return null
+        val assets = json.optJSONArray("assets") ?: return null
+        val expectedName = "YamuziSU-Manager-$tag.apk"
+        val asset = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+            .firstOrNull { it.optString("name").equals(expectedName, ignoreCase = true) }
+            ?: return null
+        val apkName = asset.optString("name")
+        val apkUrl = asset.optString("browser_download_url")
+        if (!apkUrl.startsWith("https://github.com/$REPO/releases/download/")) return null
 
         OtaInfo(
             tag = tag,
@@ -110,18 +72,61 @@ fun fetchLatestRelease(currentVersion: String): OtaInfo? {
 }
 
 fun downloadApk(context: Context, url: String, name: String): File? {
+    if (name != File(name).name || !name.endsWith(".apk", ignoreCase = true)) return null
+    val file = File(context.cacheDir, "ota/$name")
+    val partial = File(file.parentFile, "$name.part")
     return try {
-        val file = File(context.getExternalFilesDir(null), "ota/$name")
-        file.parentFile?.mkdirs()
+        check(file.parentFile?.mkdirs() == true || file.parentFile?.isDirectory == true)
         val conn = URL(url).openConnection()
         conn.connectTimeout = 15000
         conn.readTimeout = 60000
+        val expectedSize = conn.contentLengthLong
         conn.getInputStream().use { input ->
-            FileOutputStream(file).use { out -> input.copyTo(out) }
+            FileOutputStream(partial).use { out -> input.copyTo(out) }
         }
+        check(partial.length() > 0 && (expectedSize < 0 || partial.length() == expectedSize))
+        check(partial.renameTo(file))
         file
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
+        partial.delete()
         null
+    }
+}
+
+fun canInstallOta(context: Context): Boolean =
+    context.packageManager.canRequestPackageInstalls()
+
+fun otaPermissionIntent(context: Context): Intent =
+    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+
+@Suppress("DEPRECATION")
+fun validateOta(context: Context, file: File, tag: String): String? {
+    return try {
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
+            else PackageManager.GET_SIGNATURES
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        val archive = pm.getPackageArchiveInfo(file.absolutePath, flags)
+            ?: return "O arquivo baixado não é um APK válido."
+        if (archive.packageName != context.packageName) return "O APK pertence a outro aplicativo."
+        if (archive.versionName != tag.removePrefix("v")) return "A versão do APK não corresponde à release."
+        val installedCode = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
+        val archiveCode = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong()
+        if (archiveCode <= installedCode) return "O código de versão do APK não permite a atualização."
+        val sameSigner = if (Build.VERSION.SDK_INT >= 28) {
+            val old = installed.signingInfo ?: return "Não foi possível verificar a assinatura instalada."
+            val new = archive.signingInfo ?: return "Não foi possível verificar a assinatura do APK."
+            val oldSigners = old.apkContentsSigners.toSet()
+            val newSigners = new.apkContentsSigners.toSet()
+            oldSigners == newSigners || (!old.hasMultipleSigners() && !new.hasMultipleSigners() &&
+                new.signingCertificateHistory?.toSet()?.containsAll(oldSigners) == true)
+        } else {
+            installed.signatures?.toSet() == archive.signatures?.toSet() && installed.signatures != null
+        }
+        if (!sameSigner) return "A assinatura do APK difere da instalada. A atualização exige a mesma chave de assinatura."
+        null
+    } catch (_: Exception) {
+        "Não foi possível validar o APK baixado."
     }
 }
 
