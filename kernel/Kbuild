@@ -1,5 +1,7 @@
-# YamuziSU - out-of-tree / GKI Kbuild
-obj-m += yamuzisu.o
-yamuzisu-y := main.o core_hook.o allowlist.o sucompat.o
+# YamuziSU - in-tree Kbuild (used when the module is part of the kernel tree)
+# Out-of-tree LKM builds use Makefile (obj-m) in the same directory.
 
-ccflags-y += -Wall -Wno-unused-parameter -I$(src)
+yamuzisu-y := main.o core_hook.o allowlist.o sucompat.o
+obj-$(CONFIG_YAMUZISU) += yamuzisu
+
+ccflags-y += -Wall -Werror -Wno-unused-parameter
