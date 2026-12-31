@@ -64,12 +64,27 @@ fun fetchLatestRelease(currentVersion: String): OtaInfo? {
         val body = conn.getInputStream().bufferedReader().use { it.readText() }
         val json = JSONObject(body)
         val tag = json.optString("tag_name", "").ifBlank { return null }
+        // Force check: if tag matches current version, don't update.
+        // If your tags are "v2.3.2" and version is "2.3.2", the parser handles this.
         if (!isNewerVersion(currentVersion, tag)) return null
 
         val assets = json.optJSONArray("assets")
         var apkUrl = ""
         var apkName = ""
         if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i)
+                val name = a.optString("name", "")
+                // Ensure we pick the release APK (e.g., app-release.apk or YamuziSU-Manager-v2.3.2.apk)
+                if (name.endsWith(".apk", true) && name.contains("release", true)) {
+                    apkName = name
+                    apkUrl = a.optString("browser_download_url", "")
+                    break
+                }
+            }
+        }
+        // If no release asset found, fallback to any apk
+        if (apkUrl.isBlank() && assets != null) {
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 val name = a.optString("name", "")
