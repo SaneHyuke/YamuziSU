@@ -1,23 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">YamuziSU</string>
     <string name="home">Início</string>
     <string name="superuser">Superusuário</string>
     <string name="modules">Módulos</string>
     <string name="settings">Ajustes</string>
-    <string name="status_active">Ativo</string>
-    <string name="status_inactive">Não instalado</string>
+    <string name="status_active">Kernel ativo</string>
+    <string name="status_inactive">Kernel não instalado</string>
     <string name="status_unknown">Desconhecido</string>
     <string name="kernel_version">Versão do kernel</string>
-    <string name="manager_version">Versão do gerenciador</string>
+    <string name="manager_version">Gerenciador</string>
     <string name="selinux_status">SELinux</string>
     <string name="safe_mode">Modo seguro</string>
     <string name="device">Dispositivo</string>
     <string name="android_version">Android</string>
     <string name="refresh">Atualizar</string>
+    <string name="terminal_root">Terminal root</string>
+    <string name="reboot">Reiniciar</string>
     <string name="no_root">Acesso root não disponível. Instale um kernel YamuziSU / KernelSU.</string>
     <string name="modules_empty">Nenhum módulo encontrado.</string>
+    <string name="install_module">Instalar .zip</string>
+    <string name="umount_all">Desmontar todos</string>
+    <string name="remount_all">Remontar todos</string>
     <string name="superuser_empty">O gerenciamento de Superusuário aparecerá quando conectado ao backend.</string>
-    <string name="about">Sobre</string>
-    <string name="about_body">YamuziSU é um gerenciador customizado construído do zero por SANE HYUKE.\nCompatível com backends da família KernelSU.</string>
-    <string name="reboot">Reiniciar</string>
+    <string name="clear_allowlist">Limpar allowlist</string>
+    <string name="clear_allowlist_confirm">Isso revogará o acesso root de todos os UIDs permitidos imediatamente.</string>
+    <string name="dark_theme">Tema escuro</string>
+    <string name="view_kernel_logs">Logs do kernel</string>
+    <string name="export_diagnostics">Exportar diagnóstico</string>
+    <string name="check_updates">Verificar agora</string>
+    <string name="about">Sobre o YamuziSU</string>
+    <string name="about_body">Gerenciador root customizado construído do zero por SANE HYUKE.</string>
 </resources>

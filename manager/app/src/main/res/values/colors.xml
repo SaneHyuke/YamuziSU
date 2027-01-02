@@ -1,5 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#080C14</color>
-    <color name="neon_cyan">#22D3EE</color>
-    <color name="neon_violet">#A78BFA</color>
+    <color name="yamuzi_cyan">#22D3EE</color>
+    <color name="yamuzi_cyan_light">#0891B2</color>
+    <color name="yamuzi_violet">#A78BFA</color>
+    <color name="yamuzi_violet_light">#7C3AED</color>
+    <color name="canvas_dark">#080C14</color>
+    <color name="surface_dark">#0F1623</color>
+    <color name="surface_subtle_dark">#151E2E</color>
+    <color name="hairline_dark">#1E2A3F</color>
 </resources>

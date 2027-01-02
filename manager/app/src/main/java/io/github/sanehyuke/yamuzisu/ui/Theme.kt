@@ -12,33 +12,39 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// YamuziSU v2.3.0 — Paleta refinada com contraste WCAG AA
-val NeonCyan = Color(0xFF22D3EE)
-val NeonViolet = Color(0xFFA78BFA)
+// YamuziSU — Paleta refinada com contraste WCAG AA
+val YamuziCyan = Color(0xFF22D3EE)
+val YamuziViolet = Color(0xFFA78BFA)
+val NeonCyan = YamuziCyan
+val NeonViolet = YamuziViolet
 val NeonBlue = Color(0xFF3B82F6)
-val BgDark = Color(0xFF080C14)
+val CanvasDark = Color(0xFF080C14)
+val BgDark = CanvasDark
 val SurfaceDark = Color(0xFF0F1623)
-val SurfaceVariantDark = Color(0xFF161F30)
-val HairlineDark = Color(0xFF233047)
-val OnDark = Color(0xFFE8EFF7)
-val OnDarkMuted = Color(0xFF94A3B8)
+val SurfaceSubtleDark = Color(0xFF151E2E)
+val SurfaceVariantDark = SurfaceSubtleDark
+val HairlineDark = Color(0xFF1E2A3F)
+val TextDark = Color(0xFFE8EFF7)
+val OnDark = TextDark
+val TextMutedDark = Color(0xFF94A3B8)
+val OnDarkMuted = TextMutedDark
 
 private val DarkScheme = darkColorScheme(
-    primary = NeonCyan,
+    primary = YamuziCyan,
     onPrimary = Color(0xFF041418),
-    primaryContainer = Color(0xFF0D2E38),
+    primaryContainer = Color(0xFF0C2B36),
     onPrimaryContainer = Color(0xFFCFFAFE),
-    secondary = NeonViolet,
+    secondary = YamuziViolet,
     onSecondary = Color(0xFF1E1038),
     secondaryContainer = Color(0xFF2A1D4D),
     onSecondaryContainer = Color(0xFFEDE9FE),
     tertiary = NeonBlue,
-    background = BgDark,
-    onBackground = OnDark,
+    background = CanvasDark,
+    onBackground = TextDark,
     surface = SurfaceDark,
-    onSurface = OnDark,
-    surfaceVariant = SurfaceVariantDark,
-    onSurfaceVariant = OnDarkMuted,
+    onSurface = TextDark,
+    surfaceVariant = SurfaceSubtleDark,
+    onSurfaceVariant = TextMutedDark,
     outline = HairlineDark,
     error = Color(0xFFF87171)
 )
@@ -55,11 +61,11 @@ private val LightScheme = lightColorScheme(
     tertiary = Color(0xFF2563EB),
     background = Color(0xFFF4F7FA),
     onBackground = Color(0xFF0F172A),
-    surface = Color(0xFFFFFFFF),
+    surface = Color.White,
     onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFEEF2F6),
+    surfaceVariant = Color(0xFFEBF0F5),
     onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFFE2E8F0),
+    outline = Color(0xFFDCE4EE),
     error = Color(0xFFDC2626)
 )
 
